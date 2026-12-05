@@ -1,0 +1,36 @@
+name: Publish MuPDF.js prerelease
+
+on:
+  push:
+    tags:
+      - '*-alpha.*'
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Fetch submodules from upstream
+        run: |
+          git remote set-url origin https://github.com/ArtifexSoftware/mupdf.git
+          git submodule sync --recursive
+          git submodule update --init --recursive --depth 1
+      - name: Build
+        working-directory: platform/wasm
+        run: |
+          docker run --rm --volume ../..:/src --workdir /src/platform/wasm emscripten/emsdk:4.0.8 \
+            bash -c 'apt-get update && apt-get install --yes brotli && npm install && EMSDK=/emsdk npm run prepack'
+          docker run --rm --volume ../..:/src emscripten/emsdk:4.0.8 chown --recursive "$(id -u):$(id -g)" /src
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - name: Publish
+        working-directory: platform/wasm
+        run: npm publish --ignore-scripts --tag alpha --access public
